@@ -3,7 +3,7 @@ import { Box, CircularProgress } from '@mui/material';
 import { useAuth } from '../contexts/use-auth';
 
 export default function ProtectedRoute({ children }) {
-  const { user, loading, emailVerified } = useAuth();
+  const { user, profile, loading } = useAuth();
 
   if (loading) {
     return (
@@ -14,7 +14,7 @@ export default function ProtectedRoute({ children }) {
   }
 
   if (!user) return <Navigate to="/login" replace />;
-  if (!emailVerified) return <Navigate to="/verify-email" replace />;
+  if (!profile) return <Navigate to="/complete-registration" replace />;
 
   return children;
 }

@@ -4,6 +4,7 @@ import {
   Box, Button, Card, CardContent, Link, TextField, Typography, Alert,
 } from '@mui/material';
 import { useAuth } from '../contexts/use-auth';
+import { authErrorMessage } from '../auth/errors';
 
 export default function SignupPage() {
   const { signup } = useAuth();
@@ -21,10 +22,10 @@ export default function SignupPage() {
     setError('');
     setLoading(true);
     try {
-      await signup(form.name, form.companyName, form.email, form.password);
-      navigate('/verify-email');
+      await signup(form);
+      navigate('/verify-email', { state: { email: form.email } });
     } catch (err) {
-      setError(friendlyError(err.code));
+      setError(authErrorMessage(err, 'Sign-up failed. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -43,7 +44,7 @@ export default function SignupPage() {
             <TextField label="Full name" value={form.name} onChange={set('name')} required autoFocus />
             <TextField label="Company name" value={form.companyName} onChange={set('companyName')} required />
             <TextField label="Email" type="email" value={form.email} onChange={set('email')} required />
-            <TextField label="Password" type="password" value={form.password} onChange={set('password')} required inputProps={{ minLength: 6 }} />
+            <TextField label="Password" type="password" value={form.password} onChange={set('password')} required helperText="At least 8 characters" inputProps={{ minLength: 8 }} />
             <Button type="submit" variant="contained" size="large" disabled={loading}>
               {loading ? 'Creating account…' : 'Create account'}
             </Button>
@@ -56,17 +57,4 @@ export default function SignupPage() {
       </Card>
     </Box>
   );
-}
-
-function friendlyError(code) {
-  switch (code) {
-    case 'auth/email-already-in-use':
-      return 'An account with this email already exists.';
-    case 'auth/weak-password':
-      return 'Password must be at least 6 characters.';
-    case 'auth/invalid-email':
-      return 'Invalid email address.';
-    default:
-      return 'Sign-up failed. Please try again.';
-  }
 }

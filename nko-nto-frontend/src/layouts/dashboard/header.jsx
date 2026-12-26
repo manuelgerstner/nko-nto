@@ -91,12 +91,12 @@ function getInitials(displayName, email) {
 }
 
 function UserPopover() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, profile, isAdmin, logout } = useAuth();
   const { settings } = useSettings();
   const [anchor, setAnchor] = useState(null);
 
-  const displayName = user?.displayName || user?.email || '—';
-  const initials = getInitials(user?.displayName, user?.email);
+  const displayName = profile?.name || user?.email || '—';
+  const initials = getInitials(profile?.name, user?.email);
 
   return (
     <>

@@ -1,3 +1,6 @@
 .DS_Store
 .env
 docker-compose.yml
+
+# Personal business data
+/invoices/

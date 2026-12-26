@@ -4,6 +4,7 @@ import {
   Box, Button, Card, CardContent, Link, TextField, Typography, Alert,
 } from '@mui/material';
 import { useAuth } from '../contexts/use-auth';
+import { authErrorMessage } from '../auth/errors';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -21,7 +22,11 @@ export default function LoginPage() {
       await login(email, password);
       navigate('/');
     } catch (err) {
-      setError(friendlyError(err.code));
+      if (err.code === 'not-confirmed') {
+        navigate('/verify-email', { state: { email } });
+        return;
+      }
+      setError(authErrorMessage(err, 'Sign-in failed. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -51,17 +56,4 @@ export default function LoginPage() {
       </Card>
     </Box>
   );
-}
-
-function friendlyError(code) {
-  switch (code) {
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'Invalid email or password.';
-    case 'auth/too-many-requests':
-      return 'Too many attempts. Please try again later.';
-    default:
-      return 'Sign-in failed. Please try again.';
-  }
 }

@@ -19,6 +19,7 @@ const DataImportPage = lazy(() => import('../pages/settings/data-import'));
 const LoginPage = lazy(() => import('../pages/login'));
 const SignupPage = lazy(() => import('../pages/signup'));
 const VerifyEmailPage = lazy(() => import('../pages/verify-email'));
+const CompleteRegistrationPage = lazy(() => import('../pages/complete-registration'));
 const AcceptInvitePage = lazy(() => import('../pages/accept-invite'));
 const TeamSettingsPage = lazy(() => import('../pages/settings/team'));
 const ItemsPage = lazy(() => import('../pages/items'));
@@ -52,6 +53,10 @@ export default function Router() {
     {
       path: '/verify-email',
       element: <Lazy page={VerifyEmailPage} />,
+    },
+    {
+      path: '/complete-registration',
+      element: <Lazy page={CompleteRegistrationPage} />,
     },
     {
       path: '/accept-invite/:token',

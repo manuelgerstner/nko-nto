@@ -37,8 +37,8 @@ dependencies {
     // Security
     implementation("org.springframework.boot:spring-boot-starter-security")
 
-    // Firebase Admin SDK (token verification)
-    implementation("com.google.firebase:firebase-admin:9.4.1")
+    // OIDC token verification (works with any OpenID Connect provider)
+    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
 
     // OpenAPI / Swagger UI
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0")

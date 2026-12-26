@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { auth } from '../firebase';
+import { authProvider } from '../auth';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api',
@@ -7,7 +7,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use(async (config) => {
-  const token = await auth.currentUser?.getIdToken();
+  const token = await authProvider.getToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -24,6 +24,11 @@ api.interceptors.response.use(
     return Promise.reject(error);
   },
 );
+
+// -- Account --
+export const getProfile = () => api.get('/auth/me');
+export const registerCompany = (data) => api.post('/auth/register', data);
+export const registerWithInvite = (data) => api.post('/auth/register-invite', data);
 
 // -- Invoices --
 export const getInvoices = (params) => api.get('/invoices', { params });

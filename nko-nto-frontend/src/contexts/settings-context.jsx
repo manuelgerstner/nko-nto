@@ -22,12 +22,12 @@ function applyLanguage(lang) {
 }
 
 export function SettingsProvider({ children }) {
-  const { user } = useAuth();
+  const { profile } = useAuth();
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) {
+    if (!profile) {
       setSettings(DEFAULT_SETTINGS);
       setLoading(false);
       return;
@@ -40,7 +40,7 @@ export function SettingsProvider({ children }) {
       })
       .catch(() => setSettings(DEFAULT_SETTINGS))
       .finally(() => setLoading(false));
-  }, [user]);
+  }, [profile]);
 
   const updateSettings = async (patch) => {
     const merged = { ...settings, ...patch };

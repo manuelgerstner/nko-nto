@@ -1,83 +1,116 @@
-import { createContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useEffect, useState } from 'react';
+import { authProvider } from '../auth';
 import {
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  sendEmailVerification,
-  signInWithEmailAndPassword,
-  signOut,
-  updateProfile,
-} from 'firebase/auth';
-import { auth } from '../firebase';
-import api from '../utils/api';
+  clearPendingRegistration, getPendingRegistration, savePendingRegistration,
+} from '../auth/pending-registration';
+import { getProfile, registerCompany, registerWithInvite } from '../utils/api';
 
 export const AuthContext = createContext(null);
 
+/** Returns the backend profile, or null if the user has not registered yet. */
+async function fetchProfile() {
+  try {
+    return (await getProfile()).data;
+  } catch (err) {
+    if (err.response?.status === 404) return null;
+    throw err;
+  }
+}
+
+async function submitRegistration({ name, companyName, inviteToken }) {
+  if (inviteToken) await registerWithInvite({ name, inviteToken });
+  else await registerCompany({ name, companyName });
+  clearPendingRegistration();
+}
+
+async function loadAccount() {
+  const user = await authProvider.getSession();
+  if (!user) return { user: null, profile: null };
+
+  let profile = await fetchProfile();
+  const pending = profile ? null : getPendingRegistration(user.email);
+  if (pending) {
+    try {
+      await submitRegistration(pending);
+      profile = await fetchProfile();
+    } catch (err) {
+      // Rejected (e.g. expired invite): let the user complete registration by hand
+      if (!err.response || err.response.status >= 500) throw err;
+      clearPendingRegistration();
+    }
+  }
+  return { user, profile };
+}
+
+const SIGNED_OUT = { user: null, profile: null };
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [emailVerified, setEmailVerified] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [account, setAccount] = useState(SIGNED_OUT);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    return onAuthStateChanged(auth, async (firebaseUser) => {
-      setUser(firebaseUser);
-      setEmailVerified(firebaseUser?.emailVerified ?? false);
-      if (firebaseUser) {
-        const tokenResult = await firebaseUser.getIdTokenResult();
-        setIsAdmin(!!tokenResult.claims.ROLE_ADMIN);
-      } else {
-        setIsAdmin(false);
-      }
-      setLoading(false);
-    });
+    let active = true;
+    loadAccount()
+      .catch((err) => {
+        console.error('Could not restore session', err);
+        return SIGNED_OUT;
+      })
+      .then((result) => {
+        if (!active) return;
+        setAccount(result);
+        setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
+  const refresh = useCallback(async () => setAccount(await loadAccount()), []);
+
   async function login(email, password) {
-    await signInWithEmailAndPassword(auth, email, password);
+    await authProvider.signIn(email, password);
+    await refresh();
   }
 
-  async function signup(name, companyName, email, password) {
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    await updateProfile(cred.user, { displayName: name });
-
-    const token = await cred.user.getIdToken();
-    await api.post('/auth/register', { name, companyName }, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-
-    await cred.user.getIdToken(true);
-    await sendEmailVerification(cred.user);
+  /** `registration` holds either `companyName` or `inviteToken`. */
+  async function signup({ name, email, password, ...registration }) {
+    await authProvider.signUp({ name, email, password });
+    savePendingRegistration({ name, email, ...registration });
   }
 
-  async function signupWithInvite(name, email, password, inviteToken) {
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    await updateProfile(cred.user, { displayName: name });
+  /** Resolves to true if the user is signed in afterwards. */
+  async function confirmSignup(email, code) {
+    const signedIn = await authProvider.confirmSignUp(email, code);
+    if (signedIn) await refresh();
+    return signedIn;
+  }
 
-    const token = await cred.user.getIdToken();
-    await api.post('/auth/register-invite', { name, inviteToken }, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-
-    await cred.user.getIdToken(true);
-    await sendEmailVerification(cred.user);
+  /** Registers a user who is signed in but has no profile yet. */
+  async function completeRegistration(registration) {
+    await submitRegistration(registration);
+    await refresh();
   }
 
   async function logout() {
-    await signOut(auth);
-    setEmailVerified(false);
+    await authProvider.signOut();
+    setAccount(SIGNED_OUT);
   }
 
-  async function sendVerificationEmail() {
-    if (auth.currentUser) await sendEmailVerification(auth.currentUser);
-  }
-
-  async function refreshUser() {
-    await auth.currentUser?.reload();
-    setEmailVerified(auth.currentUser?.emailVerified ?? false);
-  }
+  const { user, profile } = account;
 
   return (
-    <AuthContext.Provider value={{ user, loading, emailVerified, isAdmin, login, signup, signupWithInvite, logout, sendVerificationEmail, refreshUser }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        profile,
+        isAdmin: profile?.admin ?? false,
+        loading,
+        login,
+        signup,
+        confirmSignup,
+        resendCode: authProvider.resendCode,
+        completeRegistration,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

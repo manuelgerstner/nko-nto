@@ -6,11 +6,12 @@ import {
 import BusinessIcon from '@mui/icons-material/Business';
 import { previewInvitation } from '../utils/api';
 import { useAuth } from '../contexts/use-auth';
+import { authErrorMessage } from '../auth/errors';
 
 export default function AcceptInvitePage() {
   const { token } = useParams();
   const navigate = useNavigate();
-  const { signupWithInvite } = useAuth();
+  const { user, profile, loading: authLoading, signup, completeRegistration } = useAuth();
 
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState('');
@@ -35,6 +36,8 @@ export default function AcceptInvitePage() {
       .finally(() => setPreviewLoading(false));
   }, [token]);
 
+  const showLoading = previewLoading || authLoading;
+
   function set(field) {
     return (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
   }
@@ -44,10 +47,15 @@ export default function AcceptInvitePage() {
     setError('');
     setLoading(true);
     try {
-      await signupWithInvite(form.name, form.email, form.password, token);
-      navigate('/verify-email');
+      if (user) {
+        await completeRegistration({ name: form.name, inviteToken: token });
+        navigate('/');
+      } else {
+        await signup({ ...form, inviteToken: token });
+        navigate('/verify-email', { state: { email: form.email } });
+      }
     } catch (err) {
-      setError(friendlyError(err.code) ?? err.message ?? 'Sign-up failed. Please try again.');
+      setError(authErrorMessage(err, 'Sign-up failed. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -61,17 +69,21 @@ export default function AcceptInvitePage() {
             <Box component="img" src="/nko-nto-logo.png" alt="nko-nto" sx={{ height: 120 }} />
           </Box>
 
-          {previewLoading && (
+          {showLoading && (
             <Stack alignItems="center" py={2}>
               <CircularProgress size={32} />
             </Stack>
           )}
 
-          {!previewLoading && previewError && (
+          {!showLoading && previewError && (
             <Alert severity="error">{previewError}</Alert>
           )}
 
-          {!previewLoading && preview && (
+          {!showLoading && preview && profile && (
+            <Alert severity="info">You already belong to a company. Sign out to accept this invitation with another account.</Alert>
+          )}
+
+          {!showLoading && preview && !profile && (
             <>
               <Typography variant="h5" fontWeight={700} mb={1}>You've been invited</Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 3 }}>
@@ -85,15 +97,20 @@ export default function AcceptInvitePage() {
 
               <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 <TextField label="Full name" value={form.name} onChange={set('name')} required autoFocus />
-                <TextField label="Email" type="email" value={form.email} onChange={set('email')} required />
-                <TextField
-                  label="Password"
-                  type="password"
-                  value={form.password}
-                  onChange={set('password')}
-                  required
-                  inputProps={{ minLength: 6 }}
-                />
+                {!user && (
+                  <>
+                    <TextField label="Email" type="email" value={form.email} onChange={set('email')} required />
+                    <TextField
+                      label="Password"
+                      type="password"
+                      value={form.password}
+                      onChange={set('password')}
+                      required
+                      helperText="At least 8 characters"
+                      inputProps={{ minLength: 8 }}
+                    />
+                  </>
+                )}
                 <Button type="submit" variant="contained" size="large" disabled={loading}>
                   {loading ? 'Creating account…' : `Join ${preview.companyName}`}
                 </Button>
@@ -104,13 +121,4 @@ export default function AcceptInvitePage() {
       </Card>
     </Box>
   );
-}
-
-function friendlyError(code) {
-  switch (code) {
-    case 'auth/email-already-in-use': return 'An account with this email already exists.';
-    case 'auth/weak-password': return 'Password must be at least 6 characters.';
-    case 'auth/invalid-email': return 'Invalid email address.';
-    default: return null;
-  }
 }

@@ -25,7 +25,7 @@ public class SecurityService {
 
     public UUID currentCompanyId() {
         String uid = currentUid();
-        AppUserEntity appUser = appUserRepository.findByFirebaseUid(uid)
+        AppUserEntity appUser = appUserRepository.findByAuthUid(uid)
             .orElseThrow(() -> new IllegalStateException("No app user found for uid: " + uid));
         return appUser.getCompany().getId();
     }

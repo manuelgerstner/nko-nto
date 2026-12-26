@@ -11,7 +11,8 @@ import java.time.Instant;
 public class AppUserEntity {
 
     @Id
-    private String firebaseUid;
+    /** Subject ("sub") of the user at the identity provider. */
+    private String authUid;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "company_id", nullable = false)

@@ -3,7 +3,7 @@ import { Box, CircularProgress } from '@mui/material';
 import { useAuth } from '../contexts/use-auth';
 
 export default function PublicRoute({ children }) {
-  const { user, loading, emailVerified } = useAuth();
+  const { user, loading } = useAuth();
 
   if (loading) {
     return (
@@ -13,7 +13,7 @@ export default function PublicRoute({ children }) {
     );
   }
 
-  if (user && emailVerified) return <Navigate to="/" replace />;
+  if (user) return <Navigate to="/" replace />;
 
   return children;
 }

@@ -13,4 +13,5 @@ out/
 .env
 *.env.local
 application-local.yml
+# Legacy service account key; never commit
 src/main/resources/firebase-config.json
