@@ -1,6 +1,7 @@
 package de.nkotech.nkonto.config;
 
 import de.nkotech.nkonto.security.AppUserJwtConverter;
+import de.nkotech.nkonto.security.AuthProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,6 +26,8 @@ public class SecurityConfig {
 
     private final NkoNtoProperties properties;
     private final AppUserJwtConverter jwtConverter;
+    /** Injected so that missing settings are reported before Spring looks for a JwtDecoder. */
+    private final AuthProperties authProperties;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
