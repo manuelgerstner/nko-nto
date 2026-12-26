@@ -50,3 +50,16 @@ copied to the server:
 
 Run the **Deploy** workflow by hand with the service and an older commit SHA. Database migrations are
 not undone; backups from before each backend update are in `backups/` on the server.
+
+## Off-site backups
+
+Those backups stay on the server. For a daily copy elsewhere, fill in the backup settings in `.env`
+and run `docker compose up -d backup`. Old copies are kept until you delete them; use a lifecycle
+rule on the bucket to expire them. To make a backup right away, or restore the latest one:
+
+```sh
+docker compose exec backup sh backup.sh
+docker compose stop backend
+docker compose exec backup sh restore.sh   # replaces the current data
+docker compose start backend
+```
