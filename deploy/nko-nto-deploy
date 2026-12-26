@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Deploys one service and rolls back if it does not become healthy.
+# Installed on the server as /usr/local/sbin/nko-nto-deploy and run through a forced SSH command.
+#
+# Usage: nko-nto-deploy "<backend|frontend> <40-character commit SHA>"
+# Standard input: registry user on the first line, short-lived registry token on the second.
+#
+# The output ends up in the GitHub Actions log, which is public for public repositories.
+# Never print application logs, settings or data here.
+set -euo pipefail
+umask 077
+
+DIR=/opt/nko-nto
+KEEP_BACKUPS=10
+# Optional, root-owned: may set DIR and KEEP_BACKUPS
+CONFIG=/etc/nko-nto-deploy.conf
+# shellcheck source=/dev/null
+[[ ! -f "$CONFIG" ]] || . "$CONFIG"
+
+fail() { echo "nko-nto-deploy: $*" >&2; exit 1; }
+
+# This input comes from the network: accept exactly one form.
+[[ "${1:-}" =~ ^(backend|frontend)\ ([0-9a-f]{40})$ ]] || fail "expected: <backend|frontend> <commit SHA>"
+service="${BASH_REMATCH[1]}"
+tag="${BASH_REMATCH[2]}"
+tag_var="${service^^}_IMAGE_TAG"
+
+IFS= read -r registry_user || fail "missing registry user"
+IFS= read -r registry_token || [[ -n "${registry_token:-}" ]] || fail "missing registry token"
+
+cd "$DIR" 2>/dev/null || fail "the application folder is missing"
+[[ -f .env ]] || fail ".env is missing"
+exec 9>.deploy.lock
+flock -w 600 9 || fail "another deploy is still running"
+
+setting() { sed -n "s/^$1=//p" .env | tail -n 1; }
+
+set_tag() {
+  local tmp
+  tmp="$(mktemp .env.XXXXXX)"
+  grep -v "^$tag_var=" .env >"$tmp" || true
+  echo "$tag_var=$1" >>"$tmp"
+  mv "$tmp" .env
+}
+
+start() { docker compose up -d --no-deps --no-build --wait --wait-timeout 240 "$service" >/dev/null 2>&1; }
+
+image="$(setting IMAGE_PREFIX)-$service"
+previous="$(setting "$tag_var")"
+
+# Log in with a throwaway config, so the token is never stored on the server.
+docker_config="$(mktemp -d)"
+trap 'rm -rf "$docker_config"' EXIT
+docker --config "$docker_config" login "${image%%/*}" -u "$registry_user" --password-stdin <<<"$registry_token" >/dev/null 2>&1 || fail "registry login failed"
+docker --config "$docker_config" pull -q "$image:$tag" >/dev/null || fail "could not pull the image"
+
+if [[ "$service" == backend ]]; then
+  mkdir -p backups
+  backup="backups/before-$tag-$(date -u +%Y%m%dT%H%M%SZ).dump"
+  docker compose exec -T postgres pg_dump -U postgres -Fc nko-nto </dev/null >"$backup.partial" 2>/dev/null || fail "database backup failed, nothing was deployed"
+  mv "$backup.partial" "$backup"
+  echo "Database backed up"
+  find backups -name 'before-*.dump' -printf '%T@ %p\n' | sort -rn | tail -n "+$((KEEP_BACKUPS + 1))" | cut -d' ' -f2- | xargs -r rm --
+fi
+
+set_tag "$tag"
+if ! start; then
+  docker compose logs --tail 200 --no-color "$service" >"failed-$service.log" 2>&1 || true
+  [[ -n "$previous" ]] || fail "$service is unhealthy and there is no previous version; see failed-$service.log on the server"
+  set_tag "$previous"
+  start || fail "$service is unhealthy and restoring $previous failed too; see failed-$service.log on the server"
+  fail "$service was unhealthy, restored $previous; see failed-$service.log on the server"
+fi
+
+# Remove this service's old images, but keep the previous one for a rollback.
+docker image ls "$image" --format '{{.Tag}}' | while read -r old; do
+  [[ "$old" == "$tag" || "$old" == "$previous" ]] || docker image rm "$image:$old" >/dev/null 2>&1 || true
+done
+
+echo "Deployed $service $tag"

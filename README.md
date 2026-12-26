@@ -98,6 +98,10 @@ The frontend is served on port 80 (and 443 if HTTPS is configured). nginx proxie
 
 Email addresses listed in `SUPER_ADMINS` always get admin access.
 
+### Automatic deployment
+
+To deploy from GitHub Actions on every push to `main`, see [deploy/README.md](deploy/README.md).
+
 ---
 
 ## HTTPS / TLS
@@ -221,6 +225,7 @@ From **Settings → Exchange Rates** you can also:
 ```
 nko-nto/
 ├── docker-compose.example.yml
+├── deploy/                     Server files for GitHub Actions deployment
 ├── infra/cognito.yaml           CloudFormation template for the Cognito user pool
 ├── nko-nto-frontend/            React + Vite SPA
 │   ├── src/

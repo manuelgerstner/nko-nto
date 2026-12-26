@@ -1,0 +1,83 @@
+name: Frontend
+
+on:
+  pull_request:
+    paths: ["nko-nto-frontend/**", ".github/workflows/frontend.yml"]
+  push:
+    branches: [main]
+    paths: ["nko-nto-frontend/**", ".github/workflows/frontend.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: nko-nto-frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "23" # same as nko-nto-frontend/Dockerfile
+          cache: npm
+          cache-dependency-path: nko-nto-frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  # Images are only needed where deployment is set up, see deploy/README.md.
+  image:
+    needs: check
+    if: github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Vite builds without these too, but nobody could sign in.
+      - name: Check build settings
+        env:
+          POOL: ${{ vars.VITE_COGNITO_USER_POOL_ID }}
+          CLIENT: ${{ vars.VITE_COGNITO_CLIENT_ID }}
+        run: |
+          [[ -n "$POOL" && -n "$CLIENT" ]] || { echo "::error::Set the VITE_COGNITO_* repository variables"; exit 1; }
+      - name: Set image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nko-nto-frontend" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: nko-nto-frontend
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          # The API is served from the same domain, under /api
+          build-args: |
+            VITE_API_BASE_URL=/api
+            VITE_COGNITO_USER_POOL_ID=${{ vars.VITE_COGNITO_USER_POOL_ID }}
+            VITE_COGNITO_CLIENT_ID=${{ vars.VITE_COGNITO_CLIENT_ID }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+
+  deploy:
+    needs: image
+    permissions:
+      packages: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      service: frontend
+      sha: ${{ github.sha }}
+    secrets: inherit
